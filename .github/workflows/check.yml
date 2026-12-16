@@ -1,0 +1,27 @@
+name: 정책 문서 검사
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: 링크·정책 ID·서식
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: 링크·정책 ID·반영 상태 번호 검사
+        run: node scripts/check-policy.mjs
+      - name: 서식 검사
+        if: ${{ !cancelled() }}
+        run: npx --yes oxfmt@0.66.0 --check .
