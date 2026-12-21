@@ -9,6 +9,19 @@ permissions:
   contents: read
 
 jobs:
+  notification-test:
+    name: 디스코드 알림 테스트
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node --test .github/scripts/policy-discord.test.mjs
+
   check:
     name: 링크·정책 ID·서식
     runs-on: ubuntu-latest

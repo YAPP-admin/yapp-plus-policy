@@ -1,0 +1,94 @@
+name: 정책 변경 디스코드 알림
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, ready_for_review, reopened, synchronize, labeled, unlabeled, closed]
+  schedule:
+    - cron: '0 1 * * *' # 매일 10:00 KST
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 실행할 작업
+        type: choice
+        default: preview
+        options: [preview, remind]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  reminder-targets:
+    if: >-
+      github.ref == 'refs/heads/main' && vars.POLICY_DISCORD_ENABLED == 'true' &&
+      (github.event_name == 'schedule' || inputs.mode == 'remind')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      numbers: ${{ steps.list.outputs.numbers }}
+    steps:
+      - id: list
+        name: 열린 정책 검토 대상 조회
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          numbers=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" |
+            jq -cs --arg repo "$GITHUB_REPOSITORY" '[.[][] | select(.draft == false and .head.repo.full_name == $repo) | .number]')
+          echo "numbers=$numbers" >> "$GITHUB_OUTPUT"
+
+  notify:
+    needs: reminder-targets
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (inputs.mode == 'preview' || vars.POLICY_DISCORD_ENABLED == 'true') &&
+      (inputs.mode == 'preview' ||
+        (needs.reminder-targets.result == 'success' && needs.reminder-targets.outputs.numbers != '[]') ||
+        (github.event_name == 'pull_request_target' &&
+         github.event.pull_request.head.repo.full_name == github.repository &&
+         github.event.pull_request.draft == false &&
+         (github.event.action != 'closed' || github.event.pull_request.merged)))
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        number: ${{ fromJSON(needs.reminder-targets.outputs.numbers || format('[{0}]', github.event.pull_request.number || 0)) }}
+    # 예약 검사도 같은 댓글을 갱신하므로 이벤트와 함께 직렬화합니다.
+    concurrency:
+      group: policy-discord-${{ matrix.number }}
+      cancel-in-progress: false
+    environment: policy-discord
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # pull_request_target에서 PR 브랜치를 체크아웃하거나 실행하지 않습니다.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: 예시 미리보기
+        if: inputs.mode == 'preview'
+        run: DRY_RUN=1 node .github/scripts/policy-discord.mjs
+      - name: 알림 보내기
+        if: inputs.mode != 'preview'
+        run: node .github/scripts/policy-discord.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          POLICY_PR_NUMBER: ${{ matrix.number }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
+          DISCORD_MEMBER_IDS: ${{ secrets.DISCORD_MEMBER_IDS }}
+          DISCORD_PM_IDS: ${{ secrets.DISCORD_PM_IDS }}
+          DISCORD_ROLE_ID: ${{ secrets.DISCORD_ROLE_ID }}
+          OPENAI_API_KEY: ${{ github.event_name == 'pull_request_target' && secrets.OPENAI_API_KEY || '' }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          SUMMARY: ${{ vars.SUMMARY }}
+          REMIND_AFTER_HOURS: ${{ vars.REMIND_AFTER_HOURS }}
+          POLICY_DISCORD_ENABLED: ${{ vars.POLICY_DISCORD_ENABLED }}
