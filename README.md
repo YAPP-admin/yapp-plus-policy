@@ -19,7 +19,7 @@
 | 푸시, 알림함, 알림 설정, 알림 이동                                                                                                      | [notifications.md](./notifications.md)  |
 | 공지, 과제, 게시판, 회원 글                                                                                                             | [board.md](./board.md)                  |
 | 뒤풀이, 투표, 정산, 송금, 계좌, 번개                                                                                                    | [community.md](./community.md)          |
-| 소모임, 모임장, 모임멤버, 모집, 활동 인증                                                                                               | [gathering.md](./gathering.md)          |
+| 소모임, 모임장, 모임멤버, 개설 기수, 활동 인증                                                                                          | [gathering.md](./gathering.md)          |
 | 어드민의 모든 화면                                                                                                                      | [admin.md](./admin.md)와 해당 기능 파일 |
 | 용어의 뜻, 화면 문구·코드 이름 정하기                                                                                                   | [glossary.md](./glossary.md)            |
 
